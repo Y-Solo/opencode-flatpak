@@ -1,0 +1,95 @@
+id: io.github.ysolo.OpenCode
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+base: org.electronjs.Electron2.BaseApp
+base-version: '26.08'
+command: opencode
+rename-desktop-file: ai.opencode.desktop.desktop
+rename-icon: opencode
+
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --share=network
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --filesystem=/run/media
+  # OpenDesign keeps its projects and temp dirs under its own Flatpak data
+  # directory. --filesystem=home alone does not expose another app's
+  # ~/.var/app directory, so grant exactly that subdirectory (read/write).
+  - --filesystem=~/.var/app/app.nexu.OpenDesign/data
+  - --talk-name=org.freedesktop.Flatpak
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
+
+modules:
+  # git is not part of org.freedesktop.Platform; OpenCode needs it for repos,
+  # worktrees and the OpenDesign connection test. Same module as the official
+  # Flathub manifest (flathub/ai.opencode.opencode).
+  - name: git
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+    cleanup:
+      - /share
+    make-args:
+      - NO_PERL=1
+      - NO_TCLTK=1
+    make-install-args:
+      - INSTALL_SYMLINKS=1
+      - NO_PERL=1
+      - NO_TCLTK=1
+    sources:
+      - type: archive
+        url: https://www.kernel.org/pub/software/scm/git/git-2.98.0.tar.gz
+        sha256: c11dc31fe699c007d646d1d109be63afceb6da1e0c33b71b6e0e7bab4b95bca7
+
+  - name: opencode
+    buildsystem: simple
+    build-options:
+      # flatpak-builder's debuginfo phase runs eu-strip on every ELF file,
+      # which rewrites opencode-cli and drops Bun's appended payload: the
+      # result is a plain bun binary ("Script not found" for every command,
+      # bun's version for --version). Disable the phase for this module.
+      no-debuginfo: true
+    build-commands:
+      - ar x opencode-desktop-linux*.deb
+      - tar xf data.tar.xz
+      - mv opt/* /app/main
+      - mv usr/share/applications usr/share/icons /app/share
+      - desktop-file-edit --set-key Exec --set-value "/app/bin/opencode %U" /app/share/applications/ai.opencode.desktop.desktop
+      - install -Dm644 metainfo.xml /app/share/metainfo/io.github.ysolo.OpenCode.metainfo.xml
+      - install -Dm755 -t /app/bin usr/bin/opencode
+      # Packaging fix vs flathub/ai.opencode.opencode (2.6.0): that manifest
+      # only installs usr/bin/opencode and leaves out usr/share/opencode. As a
+      # result the desktop app logs "OpenCode CLI executable not found" and has
+      # no locale files. Install the bundled CLI (used by the desktop app and
+      # by OpenDesign), its version file and the i18n directory.
+      - install -Dm755 usr/share/opencode/opencode-cli /app/share/opencode/opencode-cli
+      - install -Dm644 usr/share/opencode/opencode-cli.version /app/share/opencode/opencode-cli.version
+      - cp -a usr/share/opencode/i18n /app/share/opencode/i18n
+      # Allow `flatpak run --command=opencode-cli io.github.ysolo.OpenCode ...`
+      # (the entry point OpenDesign's bridge uses).
+      - ln -s ../share/opencode/opencode-cli /app/bin/opencode-cli
+    sources:
+      # BEGIN opencode-deb
+      # Managed by scripts/resolve-release.py from the publish workflow: both
+      # official OpenCode Desktop .deb assets, URL + SHA-256 pinned.
+      - type: file
+        only-arches:
+          - x86_64
+        url: https://opencode.ai/files/bin/2.7.0/opencode-desktop-linux-amd64.deb
+        sha256: 91dabb70d54d4887b5c7f693d7dcdf5ecae32eb41dcb1ee5bc9e5fbbcd4bfc77
+      - type: file
+        only-arches:
+          - aarch64
+        url: https://opencode.ai/files/bin/2.7.0/opencode-desktop-linux-arm64.deb
+        sha256: 665905a35e84307d78c10a4394229742fde87798d0ad07b03d7063121d724573
+      # END opencode-deb
+      - type: file
+        path: metainfo.xml

@@ -1,0 +1,175 @@
+# OpenCode Flatpak — dépôt personnel, mise à jour automatique
+
+Ce dépôt empaquette **OpenCode Desktop + son CLI** dans un **Flatpak** à partir
+du paquet `.deb` officiel (`opencode.ai/files/bin/<version>/opencode-desktop-linux-amd64.deb`),
+et le publie comme dépôt Flatpak personnel signé sur GitHub Pages.
+
+Il n'est **pas officiel** et n'est **pas publié sur Flathub**.
+
+## Pourquoi ce dépôt existe
+
+Il existe un Flatpak communautaire sur Flathub (`ai.opencode.opencode`), mais
+au moment de la rédaction (OpenCode Desktop 2.6.0) **son manifeste oublie
+d'installer `usr/share/opencode/`** (le CLI `opencode-cli`, son fichier de
+version et les traductions `i18n/`). L'application démarre alors en boucle sur :
+
+```
+opencode-rune: local background service failed: OpenCode CLI executable not found.
+```
+
+Ce dépôt reprend le manifeste Flathub (git embarqué, runtime Freedesktop 26.08,
+base Electron 2.BaseApp) et **ajoute les fichiers manquants** :
+
+- `usr/share/opencode/opencode-cli` → `/app/share/opencode/opencode-cli`
+- `usr/share/opencode/opencode-cli.version`
+- `usr/share/opencode/i18n/`
+- un lien `/app/bin/opencode-cli` pour
+  `flatpak run --command=opencode-cli io.github.ysolo.OpenCode …`
+
+L'app desktop et le CLI partagent alors le même state, isolé dans
+`~/.var/app/io.github.ysolo.OpenCode/` : **le home reste propre** (hors
+`~/.config/opencode`, `~/.local/share/opencode`, etc. de l'ancienne
+installation hôte, qui ne sont plus utilisés).
+
+## Installation
+
+```bash
+flatpak remote-add --user --if-not-exists opencode \
+  https://y-solo.github.io/opencode-flatpak/opencode.flatpakrepo
+flatpak install --user opencode io.github.ysolo.OpenCode
+```
+
+> Si le Flatpak Flathub `ai.opencode.opencode` est encore installé, il est
+> indépendant (autre ID) ; on peut le désinstaller :
+> `flatpak uninstall --user --delete-data ai.opencode.opencode`.
+
+## Utilisation
+
+- **Application graphique** : *OpenCode* dans le menu des applications, ou
+  `flatpak run io.github.ysolo.OpenCode`.
+- **CLI dans le sandbox** :
+  ```bash
+  flatpak run --user --command=opencode-cli io.github.ysolo.OpenCode --version
+  flatpak run --user --command=opencode-cli io.github.ysolo.OpenCode run --help
+  ```
+- **Depuis OpenDesign** : le pont `/app/bin/opencode` du Flatpak OpenDesign
+  lance `flatpak-spawn --host flatpak run --command=opencode-cli io.github.ysolo.OpenCode …`.
+  Le CLI OpenCode tourne donc **dans son propre sandbox Flatpak**, avec son
+  propre `XDG_DATA_HOME` (`~/.var/app/io.github.ysolo.OpenCode/data`).
+- Données / config / login OpenCode :
+  `~/.var/app/io.github.ysolo.OpenCode/` (data, cache, config).
+- Mise à jour manuelle : `flatpak update --user io.github.ysolo.OpenCode`.
+
+## Mise à jour automatique
+
+- **Workflow GitHub Actions** quotidien (`17 5 * * *` UTC) :
+  `scripts/resolve-release.py` interroge l'API officielle
+  `https://opencode.ai/update/api/latest/desktop/opencode`, récupère la
+  version du jour et les URL + SHA-256 des `.deb` `linux-x64-deb` et
+  `linux-arm64-deb`.
+  - si la version est déjà celle de `VERSION` et que le manifeste correspond
+    → rien à faire ;
+  - sinon le manifeste (`io.github.ysolo.OpenCode.yml`), `VERSION` et la
+    version AppStream (`metainfo.xml`) sont mis à jour, le Flatpak est construit
+    depuis les `.deb` **officiels épinglés par SHA-256**, signé GPG, publié sur
+    GitHub Pages, puis commité seulement si le déploiement a réussi.
+- **`uupd`** sur Bluefin exécute `flatpak update --user` périodiquement : le
+  Flatpak est donc mis à jour tout seul.
+
+## Permissions
+
+```yaml
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --share=network
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --filesystem=/run/media
+  - --filesystem=~/.var/app/app.nexu.OpenDesign/data   # ajout personnel
+  - --talk-name=org.freedesktop.Flatpak
+  - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
+```
+
+- Comme l'OpenCode officiel, l'app voit le home (elle édite tes projets).
+- **Ajout personnel** : `~/.var/app/app.nexu.OpenDesign/data` en lecture/écriture
+  pour qu'OpenDesign et OpenCode (Flatpak) voient les mêmes projets et le même
+  dossier temporaire (`--filesystem=home` ne suffit pas pour `~/.var/app`
+  d'une autre application).
+- `--talk-name=org.freedesktop.Flatpak` (comme l'upstream) permet à l'agent de
+  lancer `flatpak-spawn --host` ; à retirer avec
+  `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.ysolo.OpenCode`
+  si tu veux un sandbox strict (mais OpenDesign en a besoin indirectement via
+  son propre pont, pas celui-ci).
+
+## Chaîne de confiance
+
+| Élément | Qui le contrôle / ce qui est vérifié |
+|---|---|
+| Code applicatif | `.deb` officiels OpenCode (`opencode.ai/files/bin/<version>/…`), URL et SHA-256 fournis par l'API de mise à jour officielle et épinglés dans le manifeste. |
+| Packaging | Manifeste de ce dépôt, adapté du manifeste public `flathub/ai.opencode.opencode` (MIT), avec les fichiers CLI/i18n manquants. |
+| Signature du dépôt | Clé GPG dédiée, clé privée uniquement dans les secrets Actions (`GPG_PRIVATE_KEY`, `GPG_KEY_ID`) ; clé publique dans `opencode.flatpakrepo`. |
+| Hébergement | GitHub Pages pour le dépôt Flatpak. |
+| Git embarqué | Tarball officiel du noyau `git-2.98.0.tar.gz`, SHA-256 épinglé dans le manifeste. |
+
+Ce que cela **ne garantit pas** :
+
+- OpenCode n'est pas affilié à ce dépôt ;
+- le paquet Flathub officiel peut être corrigé un jour : ce dépôt pourra alors
+  être abandonné au profit de `ai.opencode.opencode` ;
+- une mise à jour upstream peut casser le packaging (le workflow échoue avant
+  publication, l'ancienne version reste servie).
+
+## Réparer / revenir en arrière
+
+1. **Relancer le workflow** : *Actions* → *Build and publish OpenCode Flatpak*
+   → *Run workflow* avec `force` pour reconstruire même si `VERSION` est à jour.
+   Sans `force`, il ne fait rien tant que l'API n'annonce pas une nouvelle
+   version.
+2. **Revenir à une version précédente** : `git log` pour retrouver un commit
+   antérieur du manifeste + `VERSION`, `git checkout <commit> -- io.github.ysolo.OpenCode.yml metainfo.xml VERSION`,
+   puis relancer le workflow avec `force` et committer. (Les anciens `.deb`
+   restent disponibles sur `opencode.ai/files/bin/<version>/…`.)
+3. **Vérifier localement** :
+   ```bash
+   flatpak run --user --command=opencode-cli io.github.ysolo.OpenCode --version
+   flatpak run --user io.github.ysolo.OpenCode
+   ```
+4. **Reconstruire en local** :
+   ```bash
+   flatpak install --user --noninteractive -y flathub \
+     org.freedesktop.Platform/x86_64/26.08 org.freedesktop.Sdk/x86_64/26.08 \
+     org.freedesktop.Sdk.Extension.rust-stable/x86_64/26.08 \
+     org.electronjs.Electron2.BaseApp/x86_64/26.08
+   flatpak-builder --user --force-clean --disable-rofiles-fuse --install \
+     build-dir io.github.ysolo.OpenCode.yml
+   ```
+
+## Dépannage
+
+- **L'app desktop dit « OpenCode CLI executable not found »** : vérifier
+  `flatpak run --user --command=opencode-cli io.github.ysolo.OpenCode --version`.
+  Si KO, réinstaller (`flatpak reinstall --user io.github.ysolo.OpenCode`) ou
+  relancer le workflow.
+- **OpenCode n'apparaît pas dans OpenDesign** : vérifier que le pont du Flatpak
+  OpenDesign pointe sur le bon ID (`io.github.ysolo.OpenCode`) puis
+  *IA locale → Réanalyser* dans OpenDesign.
+- **Conflit avec l'OpenCode hôte** : après migration, supprimer l'ancienne
+  installation (`~/.local/bin/opencode-desktop.AppImage`,
+  `~/.local/share/rune-opencode.stable/`, `~/.config/opencode`,
+  `~/.local/share/opencode`, `~/.local/state/opencode`, `~/.cache/opencode`).
+
+## Désinstallation
+
+```bash
+flatpak uninstall --user --delete-data io.github.ysolo.OpenCode
+flatpak remote-delete --user opencode
+```
+
+## Notes de version
+
+- Version épinglée actuelle : **2.7.0** (CLI `opencode v2.7.0`, git 2.98.0).
