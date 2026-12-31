@@ -11,21 +11,24 @@ rename-desktop-file: ai.opencode.desktop.desktop
 rename-icon: opencode
 
 finish-args:
+  # Desktop GUI essentials only.
   - --share=ipc
   - --socket=fallback-x11
   - --socket=wayland
   - --socket=pulseaudio
   - --device=dri
   - --share=network
-  - --filesystem=home
-  - --filesystem=/media
-  - --filesystem=/mnt
-  - --filesystem=/run/media
+  # Project files: only ~/Documents (where the user's projects live) instead
+  # of the whole home. Add more folders later with Flatseal or
+  # `flatpak override --user --filesystem=... io.github.ysolo.OpenCode` if needed.
+  - --filesystem=xdg-documents
   # OpenDesign keeps its projects and temp dirs under its own Flatpak data
-  # directory. --filesystem=home alone does not expose another app's
-  # ~/.var/app directory, so grant exactly that subdirectory (read/write).
+  # directory; ~/.var/app of other apps is hidden by Flatpak, so grant exactly
+  # that subdirectory (read/write) for the OpenDesign <-> OpenCode bridge.
   - --filesystem=~/.var/app/app.nexu.OpenDesign/data
-  - --talk-name=org.freedesktop.Flatpak
+  # Deliberately no --filesystem=home, no /media,/mnt,/run/media and no
+  # --talk-name=org.freedesktop.Flatpak: the agent shell stays inside the
+  # sandbox and cannot execute host commands or read unrelated home files.
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
 
 modules:

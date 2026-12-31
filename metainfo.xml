@@ -11,11 +11,11 @@
   <description>
     <p>OpenCode is an open source agent that helps you write and run code with any AI model.</p>
     <p>
-      Agent shell commands run inside the sandbox. Agents can run your installed tools outside the sandbox
-      with <code>flatpak-spawn --host</code>. To prevent that, run:
-      <code>flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.ysolo.OpenCode</code>
+      Agent shell commands run inside the Flatpak sandbox. This personal build only grants
+      read/write access to <code>~/Documents</code> (plus OpenDesign's data directory) instead of
+      the whole home, and has no access to host commands through <code>flatpak-spawn --host</code>.
+      Add more folders with Flatseal or <code>flatpak override --user --filesystem=...</code> if needed.
     </p>
-    <p>Or remove <code>org.freedesktop.Flatpak</code> from Session Bus in Flatseal or KDE System Settings.</p>
   </description>
   <launchable type="desktop-id">io.github.ysolo.OpenCode.desktop</launchable>
   <content_rating type="oars-1.1"/>

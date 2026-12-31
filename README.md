@@ -78,33 +78,47 @@ flatpak install --user opencode io.github.ysolo.OpenCode
 
 ## Permissions
 
+Le sandbox est volontairement réduit au strict nécessaire (contrairement au
+manifeste Flathub upstream qui donne tout le home, les disques externes et
+`flatpak-spawn --host`) :
+
 ```yaml
 finish-args:
+  # GUI de bureau uniquement
   - --share=ipc
   - --socket=fallback-x11
   - --socket=wayland
   - --socket=pulseaudio
   - --device=dri
   - --share=network
-  - --filesystem=home
-  - --filesystem=/media
-  - --filesystem=/mnt
-  - --filesystem=/run/media
-  - --filesystem=~/.var/app/app.nexu.OpenDesign/data   # ajout personnel
-  - --talk-name=org.freedesktop.Flatpak
+  # Fichiers de travail : uniquement ~/Documents (au lieu de tout le home)
+  - --filesystem=xdg-documents
+  # Données OpenDesign (projets + dossier temporaire du pont)
+  - --filesystem=~/.var/app/app.nexu.OpenDesign/data
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
 ```
 
-- Comme l'OpenCode officiel, l'app voit le home (elle édite tes projets).
-- **Ajout personnel** : `~/.var/app/app.nexu.OpenDesign/data` en lecture/écriture
-  pour qu'OpenDesign et OpenCode (Flatpak) voient les mêmes projets et le même
-  dossier temporaire (`--filesystem=home` ne suffit pas pour `~/.var/app`
-  d'une autre application).
-- `--talk-name=org.freedesktop.Flatpak` (comme l'upstream) permet à l'agent de
-  lancer `flatpak-spawn --host` ; à retirer avec
-  `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.ysolo.OpenCode`
-  si tu veux un sandbox strict (mais OpenDesign en a besoin indirectement via
-  son propre pont, pas celui-ci).
+- **Pas de `--filesystem=home`** : `~/.ssh`, `~/.gnupg`, `~/.config`,
+  `~/.local`, les `~/.var/app` des autres applications et le reste du home ne
+  sont pas visibles.
+- **Pas de `/media`, `/mnt`, `/run/media`** : pas d'accès aux disques externes.
+- **Pas de `--talk-name=org.freedesktop.Flatpak`** : l'agent ne peut pas lancer
+  de commandes sur l'hôte avec `flatpak-spawn --host` ; son shell reste dans le
+  sandbox (home limité, réseau, git embarqué).
+- **Seule exception ciblée** : `~/.var/app/app.nexu.OpenDesign/data` en
+  lecture/écriture, pour qu'OpenDesign et OpenCode (Flatpak) voient les mêmes
+  projets et le même dossier temporaire (`~/.var/app` d'une autre app est
+  masqué par Flatpak par défaut).
+- OpenDesign garde `--talk-name=org.freedesktop.Flatpak` de son côté : c'est
+  lui qui lance `flatpak run … io.github.ysolo.OpenCode` via
+  `flatpak-spawn --host`, et il n'a toujours aucun accès direct aux fichiers.
+
+Pour ouvrir un projet situé hors de `~/Documents`, ajoute le dossier au besoin :
+
+```bash
+flatpak override --user --filesystem=~/Chemin/Du/Projet io.github.ysolo.OpenCode
+flatpak kill io.github.ysolo.OpenCode   # puis relancer OpenCode
+```
 
 ## Chaîne de confiance
 
