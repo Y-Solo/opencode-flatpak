@@ -26,9 +26,13 @@ finish-args:
   # directory; ~/.var/app of other apps is hidden by Flatpak, so grant exactly
   # that subdirectory (read/write) for the OpenDesign <-> OpenCode bridge.
   - --filesystem=~/.var/app/app.nexu.OpenDesign/data
-  # Deliberately no --filesystem=home, no /media,/mnt,/run/media and no
-  # --talk-name=org.freedesktop.Flatpak: the agent shell stays inside the
-  # sandbox and cannot execute host commands or read unrelated home files.
+  # A coding agent must be able to run commands with the user's installed
+  # tools (node, npm, gh, ...): keep flatpak-spawn --host available. Be aware
+  # that a host command runs outside the sandbox with the user's rights, so
+  # this permission is broader than the file grants above.
+  - --talk-name=org.freedesktop.Flatpak
+  # Deliberately no --filesystem=home and no /media,/mnt,/run/media: the app
+  # only sees ~/Documents, its own data and OpenDesign's data by default.
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
 
 modules:

@@ -13,8 +13,11 @@
     <p>
       Agent shell commands run inside the Flatpak sandbox. This personal build only grants
       read/write access to <code>~/Documents</code> (plus OpenDesign's data directory) instead of
-      the whole home, and has no access to host commands through <code>flatpak-spawn --host</code>.
-      Add more folders with Flatseal or <code>flatpak override --user --filesystem=...</code> if needed.
+      the whole home. Agents can run host-installed tools outside the sandbox with
+      <code>flatpak-spawn --host</code>, which this build keeps enabled for normal coding-agent use;
+      remove it with <code>flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.ysolo.OpenCode</code>
+      for a stricter sandbox. Add more folders with Flatseal or
+      <code>flatpak override --user --filesystem=...</code> if needed.
     </p>
   </description>
   <launchable type="desktop-id">io.github.ysolo.OpenCode.desktop</launchable>

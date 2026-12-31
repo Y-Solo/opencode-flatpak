@@ -95,6 +95,8 @@ finish-args:
   - --filesystem=xdg-documents
   # Données OpenDesign (projets + dossier temporaire du pont)
   - --filesystem=~/.var/app/app.nexu.OpenDesign/data
+  # Commandes avec les outils hôtes (agent de code normal)
+  - --talk-name=org.freedesktop.Flatpak
   - --env=XCURSOR_PATH=/run/host/user-share/icons:/run/host/share/icons
 ```
 
@@ -102,9 +104,14 @@ finish-args:
   `~/.local`, les `~/.var/app` des autres applications et le reste du home ne
   sont pas visibles.
 - **Pas de `/media`, `/mnt`, `/run/media`** : pas d'accès aux disques externes.
-- **Pas de `--talk-name=org.freedesktop.Flatpak`** : l'agent ne peut pas lancer
-  de commandes sur l'hôte avec `flatpak-spawn --host` ; son shell reste dans le
-  sandbox (home limité, réseau, git embarqué).
+- **`--talk-name=org.freedesktop.Flatpak` conservé** : c'est ce qui permet à
+  l'agent de lancer des commandes avec tes outils installés sur l'hôte
+  (`flatpak-spawn --host`), nécessaire au fonctionnement normal d'un agent de
+  code (node, npm, `gh`, compilation, etc.). Conséquence à connaître : une
+  commande hôte s'exécute avec tes droits utilisateur, donc cette permission
+  est plus large que les accès fichiers ci-dessus. Pour un sandbox strict (et
+  limiter l'agent aux outils embarqués : bash, git, python3, curl, ripgrep…) :
+  `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.ysolo.OpenCode`.
 - **Seule exception ciblée** : `~/.var/app/app.nexu.OpenDesign/data` en
   lecture/écriture, pour qu'OpenDesign et OpenCode (Flatpak) voient les mêmes
   projets et le même dossier temporaire (`~/.var/app` d'une autre app est
